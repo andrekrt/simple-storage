@@ -6,7 +6,7 @@ import { RetriveFileUseCase } from "../use-cases/file/retrive/retriveFilesUseCas
 class FileController {
   constructor(
     private readonly uploadFileUseCase: UploadFileUseCase,
-    private readonly retriveFileUseCase: RetriveFileUseCase
+    private readonly retriveFileUseCase: RetriveFileUseCase,
   ) {}
 
   public async upload(req: Request, res: Response) {
@@ -14,6 +14,7 @@ class FileController {
       const response = await this.uploadFileUseCase.execute({
         fileName: req.headers.fileName as string,
         userId: Number(req.headers.user),
+        folder: (req.headers.folder as string) || "",
       });
 
       res.status(200).send({ file: response });
@@ -24,7 +25,7 @@ class FileController {
 
   public async list(req: Request, res: Response) {
     const response = await this.retriveFileUseCase.execute(
-      Number(req.headers.user)
+      Number(req.headers.user),
     );
 
     res.status(200).send({ files: response });
@@ -33,5 +34,5 @@ class FileController {
 
 export const fileController = new FileController(
   new UploadFileUseCase(new FileRepository()),
-  new RetriveFileUseCase(new FileRepository())
+  new RetriveFileUseCase(new FileRepository()),
 );

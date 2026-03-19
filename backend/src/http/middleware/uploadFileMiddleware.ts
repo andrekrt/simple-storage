@@ -5,7 +5,12 @@ class UploadFileMiddleware {
   public execute() {
     const storage = this.createStorage();
 
-    const upload = multer({ storage: storage });
+    const upload = multer({
+      storage,
+      limits: {
+        fileSize: 1024 * 1024 * 5,
+      },
+    });
 
     return upload.single("file");
   }

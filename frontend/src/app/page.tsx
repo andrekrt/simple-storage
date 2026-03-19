@@ -14,19 +14,58 @@ export default function Home() {
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
   const [userName, setUserName] = useState("");
+  const [fileTypeFilter, setFileTypeFilter] = useState("todos");
+  const [folder, setFolder] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const getFileType = (fileName: string) => {
+    const extension = fileName.split(".").pop()?.toLowerCase();
+
+    if (!extension) return "outros";
+
+    const imageExtensions = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
+    const documentExtensions = [
+      "pdf",
+      "doc",
+      "docx",
+      "txt",
+      "xls",
+      "xlsx",
+      "ppt",
+      "pptx",
+    ];
+
+    if (imageExtensions.includes(extension)) return "imagem";
+    if (documentExtensions.includes(extension)) return "documento";
+
+    return "outros";
+  };
 
   const handleChange = async (event) => {
     try {
       setIsUploading(true);
       const files = event.target.files;
       if (!files || files.length === 0) return;
-      
-      setFiles([...files]);
-      
-      const response = await uploadFiles(files[0]);
-      
+
+      const file = files[0];
+
+      if (file.size > 5 * 1024 * 1024) {
+        setErrorMessage("Arquivo maior que 5MB não permitido");
+        setIsUploading(false);
+
+        setTimeout(() => {
+          setErrorMessage("");
+        }, 3000);
+
+        return;
+      }
+
+      setFiles([file]);
+
+      const response = await uploadFiles(file, folder);
+
       setUploadedFiles((uploadedFiles) => [...uploadedFiles, response]);
-      
+
       setFiles([]);
     } catch (error) {
       console.error("Upload failed:", error);
@@ -55,7 +94,7 @@ export default function Home() {
       router.push("/login");
       return;
     }
-    
+
     getAllFilesService()
       .then((response) => {
         setUploadedFiles([...response]);
@@ -66,6 +105,13 @@ export default function Home() {
       });
   }, [router]);
 
+  const filteredFiles =
+    fileTypeFilter === "todos"
+      ? uploadedFiles
+      : uploadedFiles.filter(
+          (file) => getFileType(file.fileName) === fileTypeFilter,
+        );
+
   return (
     <main className="flex h-screen flex-col bg-gray-50">
       {/* Header */}
@@ -74,7 +120,9 @@ export default function Home() {
           <h1 className="font-bold text-2xl text-white">📁 Simple Storage</h1>
         </div>
         <div className="flex items-center space-x-4">
-          <span className="text-white text-sm">Bem-vindo!</span>
+          <span className="text-white text-sm">
+            Total de arquivos: {uploadedFiles.length}
+          </span>
           <button
             onClick={handleLogout}
             className="bg-white bg-opacity-20 hover:bg-opacity-30 text-white px-4 py-2 rounded-md transition-all duration-200 text-sm font-medium"
@@ -87,8 +135,50 @@ export default function Home() {
       {/* Main Content */}
       <div className="flex-1 p-8 overflow-y-auto">
         <div className="max-w-7xl mx-auto">
-          <h2 className="text-2xl font-semibold text-gray-800 mb-6">Meus Arquivos</h2>
-          
+          <h2 className="text-2xl font-semibold text-gray-800 mb-6">
+            Meus Arquivos
+          </h2>
+
+          {errorMessage && (
+            <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded-md">
+              {errorMessage}
+            </div>
+          )}
+
+          <select
+            value={folder}
+            onChange={(e) => setFolder(e.target.value)}
+            className="border border-gray-300 rounded-md px-4 py-2 bg-white"
+          >
+            {Array.from(
+              new Set(uploadedFiles.map((file) => file.folder || "Geral")),
+            ).map((folderName) => (
+              <option key={folderName} value={folderName}>
+                {folderName}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            value={folder}
+            onChange={(e) => setFolder(e.target.value)}
+            placeholder="Ou digite uma nova pasta"
+            className="border border-gray-300 rounded-md px-4 py-2 bg-white"
+          />
+
+          <div className="mb-6">
+            <select
+              value={fileTypeFilter}
+              onChange={(event) => setFileTypeFilter(event.target.value)}
+              className="border border-gray-300 rounded-md px-4 py-2 bg-white"
+            >
+              <option value="todos">Todos</option>
+              <option value="imagem">Imagem</option>
+              <option value="documento">Documento</option>
+              <option value="outros">Outros</option>
+            </select>
+          </div>
+
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-6">
             {/* Upload em progresso */}
             {files.map((file) => (
@@ -104,20 +194,46 @@ export default function Home() {
               </div>
             ))}
 
-            {/* Arquivos carregados */}
-            {uploadedFiles.map((file) => (
-              <div
-                key={file.fileName}
-                onClick={() =>
-                  window.open(makeLinkRedirect(file.fileName), "_blank")
-                }
-                className="bg-white border-2 border-green-300 hover:border-green-400 rounded-lg p-4 flex flex-col items-center justify-center h-40 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer group"
-              >
-                <div className="text-green-500 text-3xl mb-2 group-hover:scale-110 transition-transform duration-200">📄</div>
-                <p className="text-sm text-center text-gray-700 font-medium">
-                  {truncateString(file.fileName?.split("_")[2] || file.fileName, 20)}
-                </p>
-                <p className="text-xs text-green-600 mt-1">Clique para abrir</p>
+            {/* Arquivos carregados agrupados por pasta */}
+            {Object.entries(
+              filteredFiles.reduce((acc, file) => {
+                const folderName = file.folder || "Geral";
+
+                if (!acc[folderName]) acc[folderName] = [];
+                acc[folderName].push(file);
+
+                return acc;
+              }, {}),
+            ).map(([folderName, folderFiles]) => (
+              <div key={folderName} className="col-span-full">
+                <h3 className="text-lg font-bold text-gray-700 mb-4">
+                  📁 {folderName}
+                </h3>
+
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-6">
+                  {folderFiles.map((file) => (
+                    <div
+                      key={file.fileName}
+                      onClick={() =>
+                        window.open(makeLinkRedirect(file.fileName), "_blank")
+                      }
+                      className="bg-white border-2 border-green-300 hover:border-green-400 rounded-lg p-4 flex flex-col items-center justify-center h-40 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer group"
+                    >
+                      <div className="text-green-500 text-3xl mb-2 group-hover:scale-110 transition-transform duration-200">
+                        📄
+                      </div>
+                      <p className="text-sm text-center text-gray-700 font-medium">
+                        {truncateString(
+                          file.fileName?.split("_")[2] || file.fileName,
+                          20,
+                        )}
+                      </p>
+                      <p className="text-xs text-green-600 mt-1">
+                        Clique para abrir
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
 
@@ -126,14 +242,18 @@ export default function Home() {
               <label className="cursor-pointer w-full h-full flex flex-col items-center justify-center">
                 {isUploading ? (
                   <>
-                    <div className="text-amber-500 text-3xl mb-2 animate-spin">⚙️</div>
+                    <div className="text-amber-500 text-3xl mb-2 animate-spin">
+                      ⚙️
+                    </div>
                     <p className="text-sm text-center text-amber-600 font-medium">
                       Enviando arquivo...
                     </p>
                   </>
                 ) : (
                   <>
-                    <div className="text-amber-500 text-3xl mb-2 group-hover:scale-110 transition-transform duration-200">📤</div>
+                    <div className="text-amber-500 text-3xl mb-2 group-hover:scale-110 transition-transform duration-200">
+                      📤
+                    </div>
                     <p className="text-sm text-center text-gray-600 font-medium mb-1">
                       Adicionar arquivo
                     </p>
@@ -152,12 +272,16 @@ export default function Home() {
               </label>
             </div>
           </div>
-          
-          {uploadedFiles.length === 0 && (
+
+          {filteredFiles.length === 0 && (
             <div className="text-center py-12">
               <div className="text-6xl text-gray-300 mb-4">📁</div>
-              <p className="text-xl text-gray-500 mb-2">Nenhum arquivo encontrado</p>
-              <p className="text-gray-400">Comece fazendo upload do seu primeiro arquivo!</p>
+              <p className="text-xl text-gray-500 mb-2">
+                Nenhum arquivo encontrado
+              </p>
+              <p className="text-gray-400">
+                Comece fazendo upload do seu primeiro arquivo!
+              </p>
             </div>
           )}
         </div>

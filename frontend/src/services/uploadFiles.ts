@@ -1,6 +1,6 @@
 import { getConstants } from "@/constants";
 
-export const uploadFiles = async (file: any) => {
+export const uploadFiles = async (file: any, folder:string) => {
   if (!file) throw Error("Files not Found");
 
   const { url } = getConstants();
@@ -14,6 +14,7 @@ export const uploadFiles = async (file: any) => {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
+      folder
     },
     body: formData,
   });

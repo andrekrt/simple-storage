@@ -10,4 +10,8 @@ export class File {
 
   @Column({ type: "integer" })
   userId: number;
+
+  // ✅ NOVO CAMPO
+  @Column({ type: "varchar", default: "Geral" })
+  folder: string;
 }
